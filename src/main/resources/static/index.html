@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Live GPS Map</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+    <style>
+        #map { height: 100vh; width: 100vw; }
+        .info { position: absolute; top: 8px; left: 8px; z-index: 1000; background: rgba(255,255,255,0.9); padding:6px; border-radius:4px;}
+    </style>
+</head>
+<body>
+<div class="info">Vehicle live location</div>
+<div id="map"></div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    // initialize map at a reasonable default. We'll update view to new coords on first event.
+    const map = L.map('map').setView([28.6139, 77.2090], 13);
+
+    // free tile provider (OpenStreetMap via OpenTopoMap or OSM)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    let marker = null;
+    let polyline = L.polyline([], { weight: 4 }).addTo(map);
+    let first = true;
+
+    // connect to SSE endpoint
+    const evtSource = new EventSource('/api/vehicles/locations/stream');
+
+    console.log("adfas");
+    console.log(evtSource);
+
+    evtSource.onmessage = function(e) {
+      try {
+        const data = JSON.parse(e.data); // expecting JSON {latitude, longitude, timestamp}
+        const lat = parseFloat(data.latitude);
+        const lon = parseFloat(data.longitude);
+
+        if (!marker) {
+          marker = L.marker([lat, lon]).addTo(map);
+        } else {
+          marker.setLatLng([lat, lon]);
+        }
+
+        // add to polyline path
+        polyline.addLatLng([lat, lon]);
+
+        if (first) {
+          map.setView([lat, lon], 15);
+          first = false;
+        }
+      } catch (err) {
+        console.error('Invalid event data', e.data, err);
+      }
+    };
+
+    evtSource.onerror = function(err) {
+      console.error("EventSource failed:", err);
+    };
+</script>
+</body>
+</html>
